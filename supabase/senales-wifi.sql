@@ -32,6 +32,7 @@ alter table public.wifi_lecturas
   add column if not exists distancia_m double precision,
   add column if not exists desviacion_m double precision,
   add column if not exists usar_para_comparar boolean,
+  add column if not exists rssi_minimo double precision, -- intensidad mínima elegida al calibrar el punto
   add column if not exists timestamp_ms bigint,
   add column if not exists capturado_en text,
   add column if not exists dispositivo text,

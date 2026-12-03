@@ -1,5 +1,5 @@
 name: APK Android
-# Compila la APK: señales en wifi_lecturas, rutas del nivel 3 y ubicación por Wi-Fi.
+# Compila la APK: calibración de puntos con señales e intensidad mínima elegidas.
 
 on:
   workflow_dispatch:

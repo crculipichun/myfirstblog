@@ -1551,3 +1551,20 @@ app-mapa-ruta {
     grid-row: 1;
   }
 }
+
+.seleccion-senales {
+  border: 1px solid #c9d7e8;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  display: grid;
+  gap: 8px;
+}
+.seleccion-senales__fila {
+  display: grid;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid #e3ebf5;
+}
+.seleccion-senales__fila small { display: block; color: #5b6b80; }
+.seleccion-senales__minimo input { width: 5.5em; margin: 0 4px; }

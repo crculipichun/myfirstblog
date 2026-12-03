@@ -392,9 +392,45 @@
               [disabled]="!puntoUbicacionSeleccionado || seguimientoIniciando">{{ texto('Confirmar: aquí estoy','Confirm: I am here','Confirmar: estou aqui') }}</button>
           </div>
         }
-        @if (origenConfirmadoSeguimiento && origen && wifiDisponible) {
+        @if (origenConfirmadoSeguimiento && origen && wifiDisponible && origenDetectadoWifi && !origenManual) {
+          <p>{{ texto('Para calibrar un punto, confírmalo antes con «Aquí estoy» (no se calibra con la ubicación estimada).',
+            'To calibrate a point, confirm it first with “I am here” (estimated locations are not used for calibration).',
+            'Para calibrar um ponto, confirme-o antes com «Estou aqui» (a localização estimada não é usada para calibrar).') }}</p>
+        }
+        @if (origenConfirmadoSeguimiento && origen && wifiDisponible && !(origenDetectadoWifi && !origenManual)) {
           <button type="button" (click)="guardarSenalesDelPunto()"
-            [disabled]="estadoApoyo.buscandoWifi || seguimientoIniciando">{{ texto('Guardar señales de este punto','Save signals for this point','Salvar sinais deste ponto') }}</button>
+            [disabled]="estadoApoyo.buscandoWifi || seguimientoIniciando">{{ seleccionSenales
+              ? texto('Volver a escanear','Scan again','Ler novamente')
+              : texto('Calibrar este punto: elegir señales Wi-Fi','Calibrate this point: choose Wi-Fi signals','Calibrar este ponto: escolher sinais Wi-Fi') }}</button>
+        }
+        @if (seleccionSenales; as senales) {
+          <fieldset class="seleccion-senales">
+            <legend>{{ texto('Señales para','Signals for','Sinais para') }} {{ nombrePuntoApoyo(origen) }}</legend>
+            <p>{{ texto('Marca las redes y ajusta la intensidad mínima (dBm). Más cerca de 0 = señal más fuerte: el cursor solo vendrá a este punto si todas las redes marcadas llegan con esa intensidad o más.',
+              'Select networks and set the minimum strength (dBm). Closer to 0 = stronger: the cursor only comes to this point if every selected network reaches that strength or more.',
+              'Marque as redes e ajuste a intensidade mínima (dBm). Mais perto de 0 = mais forte: o cursor só virá a este ponto se todas as redes marcadas chegarem com essa intensidade ou mais.') }}</p>
+            @for (senal of senales; track senal.bssid; let i = $index) {
+              <div class="seleccion-senales__fila">
+                <label>
+                  <input type="checkbox" [checked]="senal.elegida" (change)="alternarSenal(i, $any($event.target).checked)">
+                  <strong>{{ senal.ssid || texto('Red oculta','Hidden network','Rede oculta') }}</strong>
+                  · {{ senal.rssi }} dBm · {{ senal.frecuencia < 2500 ? '2,4' : senal.frecuencia < 5925 ? '5' : '6' }} GHz
+                  <small>{{ senal.bssid }}</small>
+                </label>
+                @if (senal.elegida) {
+                  <label class="seleccion-senales__minimo">
+                    {{ texto('Mínimo','Minimum','Mínimo') }}
+                    <input type="number" inputmode="numeric" min="-120" max="-1" step="1"
+                      [value]="senal.rssiMinimo" (change)="cambiarMinimoSenal(i, $any($event.target).value)"> dBm
+                  </label>
+                }
+              </div>
+            }
+            <button type="button" (click)="confirmarSeleccionSenales()" [disabled]="!senalesElegidas">
+              {{ texto('Guardar','Save','Salvar') }} {{ senalesElegidas }} {{ texto('señal(es) para este punto','signal(s) for this point','sinal(is) para este ponto') }}
+            </button>
+            <button type="button" (click)="cancelarSeleccionSenales()">{{ texto('Cancelar','Cancel','Cancelar') }}</button>
+          </fieldset>
         }
         @if (!wifiDisponible) {
           <p>{{ texto('Confirma tu punto manualmente o escanea el QR del lugar.', 'Confirm your point manually or scan its QR code.', 'Confirme o ponto manualmente ou leia seu QR.') }}</p>

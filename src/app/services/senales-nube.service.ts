@@ -43,6 +43,7 @@ export interface FilaWifiLectura {
   distancia_m: number | null;
   desviacion_m: number | null;
   usar_para_comparar: boolean | null;
+  rssi_minimo: number | null;
   timestamp_ms: number | null;
   capturado_en: string | null;
   dispositivo: string;
@@ -61,7 +62,7 @@ export interface EstadoSenalesNube {
 
 const COLUMNAS =
   'grupo, tipo, nivel, origen_id, destino_id, nodo_id, nombre, fraccion, fuente, ap, ssid, bssid, ' +
-  'frecuencia_mhz, canal, rssi, distancia_m, desviacion_m, usar_para_comparar, timestamp_ms, capturado_en';
+  'frecuencia_mhz, canal, rssi, distancia_m, desviacion_m, usar_para_comparar, rssi_minimo, timestamp_ms, capturado_en';
 const PAGINA = 1000;
 const LOTE_SUBIDA = 500;
 const MAXIMO_COLA = 200000;
@@ -127,7 +128,9 @@ export function senalesDesdeFilas(filas: readonly Partial<FilaWifiLectura>[]): {
         tipo: 'registro-local' as const,
         lecturas: lista.map((f): ReferenciaWifi => {
           const frecuencia = numero(f.frecuencia_mhz);
+          const minimo = numero(f.rssi_minimo);
           return {
+            ...(minimo !== undefined ? { rssiMinimo: minimo } : {}),
             ssid: f.ssid ?? '',
             bssid: f.bssid && BSSID.test(f.bssid) ? f.bssid.toLowerCase() : null,
             rssi: numero(f.rssi) ?? NaN,
@@ -388,6 +391,7 @@ export class SenalesNubeService {
       distancia_m: l.distanciaM ?? null,
       desviacion_m: l.desviacionM ?? null,
       usar_para_comparar: null,
+      rssi_minimo: null,
       timestamp_ms: m.timestamp,
       capturado_en: m.timestamp > 0 ? new Date(m.timestamp).toISOString() : null,
       dispositivo: this.dispositivo
@@ -419,6 +423,7 @@ export class SenalesNubeService {
       distancia_m: null,
       desviacion_m: null,
       usar_para_comparar: l.usarParaComparar ?? true,
+      rssi_minimo: l.rssiMinimo ?? null,
       timestamp_ms: Number.isFinite(instante) ? instante : null,
       capturado_en: h.hora,
       dispositivo: this.dispositivo

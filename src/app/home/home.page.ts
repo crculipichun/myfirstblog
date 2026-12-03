@@ -1191,23 +1191,79 @@ estadoApoyo: EstadoPosicionamientoApoyo = {
     this.confirmarPoiApoyo(this.puntoUbicacionSeleccionado,'manual');
   }
 
+  /** Redes detectadas en el punto para que el equipo elija cuáles usar y con qué intensidad mínima. */
+  seleccionSenales: { bssid: string; ssid: string; rssi: number; frecuencia: number; elegida: boolean; rssiMinimo: number }[] | null = null;
+
+  get senalesElegidas(): number {
+    return this.seleccionSenales?.filter(s => s.elegida).length ?? 0;
+  }
+
+  /** Paso 1: escanea las redes del punto y muestra la lista para elegir. */
   async guardarSenalesDelPunto(): Promise<void> {
     if (!this.origenConfirmadoSeguimiento || !this.origen || !this.wifiDisponible || this.seguimientoIniciando) return;
     const origenConfirmado=this.origen;
-    let registrada=this.posicionamientoApoyo.registrarLevantamientoWifi(origenConfirmado);
-    if (!registrada) await this.posicionamientoApoyo.buscarWifi();
+    await this.posicionamientoApoyo.buscarWifi();
     if(this.paginaDestruida||origenConfirmado!==this.origen||!this.origenConfirmadoSeguimiento)return;
-    if(!registrada)registrada=this.posicionamientoApoyo.registrarLevantamientoWifi(origenConfirmado);
-    if(registrada)this.posicionamientoApoyo.guardarHuellaWifi(origenConfirmado);
-    // Terminada la medición en el punto, el cursor empieza a moverse solo desde ahí.
-    if(registrada)void this.iniciarCursorWifi(origenConfirmado);
+    const lecturas=this.estadoApoyo.lecturas;
+    if(!lecturas.length){
+      this.seleccionSenales=null;
+      this.mensajeApoyo=this.texto('No se detectaron redes Wi-Fi. Vuelve a intentarlo en unos segundos.',
+        'No Wi-Fi networks detected. Try again in a few seconds.',
+        'Nenhuma rede Wi-Fi detectada. Tente novamente em alguns segundos.');
+      this.changeDetectorRef.markForCheck();
+      return;
+    }
+    const anterior=new Map<string, number>((this.posicionamientoApoyo.seleccionGuardadaPunto(origenConfirmado)??[]).map((x): [string, number]=>[x.bssid.toLowerCase(),x.rssiMinimo]));
+    this.seleccionSenales=lecturas.map(r=>({
+      bssid:r.bssid.toLowerCase(),ssid:r.ssid,rssi:r.rssi,frecuencia:r.frequency,
+      elegida:anterior.has(r.bssid.toLowerCase()),
+      rssiMinimo:anterior.get(r.bssid.toLowerCase())??Math.max(-100,Math.round(r.rssi)-5)
+    }));
+    this.mensajeApoyo=this.texto(
+      `Elige las redes de ${this.nombrePuntoApoyo(origenConfirmado)} y la intensidad mínima de cada una. El cursor solo se moverá a este punto cuando lleguen con esa intensidad o más.`,
+      `Choose the networks for ${this.nombrePuntoApoyo(origenConfirmado)} and the minimum strength for each. The cursor will only move to this point when they reach that strength or more.`,
+      `Escolha as redes de ${this.nombrePuntoApoyo(origenConfirmado)} e a intensidade mínima de cada uma. O cursor só irá para este ponto quando chegarem com essa intensidade ou mais.`);
+    this.changeDetectorRef.markForCheck();
+  }
+
+  alternarSenal(indice: number, elegida: boolean): void {
+    const s=this.seleccionSenales?.[indice];
+    if(s)s.elegida=elegida;
+  }
+
+  cambiarMinimoSenal(indice: number, valor: string): void {
+    const s=this.seleccionSenales?.[indice];
+    const n=Number(valor);
+    if(s&&Number.isFinite(n))s.rssiMinimo=Math.min(-1,Math.max(-120,Math.round(n)));
+  }
+
+  cancelarSeleccionSenales(): void {
+    this.seleccionSenales=null;
+    this.mensajeApoyo='';
+  }
+
+  /** Paso 2: guarda solo las redes elegidas, con su intensidad mínima, para el punto. */
+  confirmarSeleccionSenales(): void {
+    const origenConfirmado=this.origen;
+    const elegidas=(this.seleccionSenales??[]).filter(s=>s.elegida);
+    if(!origenConfirmado||!elegidas.length){
+      this.mensajeApoyo=this.texto('Marca al menos una red.','Select at least one network.','Marque pelo menos uma rede.');
+      return;
+    }
+    const registrada=this.posicionamientoApoyo.registrarLevantamientoWifi(
+      origenConfirmado, elegidas.map(s=>({bssid:s.bssid,rssiMinimo:s.rssiMinimo})));
+    if(registrada){
+      this.seleccionSenales=null;
+      // Terminada la calibración del punto, el cursor empieza a moverse solo desde ahí.
+      void this.iniciarCursorWifi(origenConfirmado);
+    }
     this.mensajeApoyo=registrada
-      ? this.texto(`Se guardaron ${this.estadoApoyo.lecturas.length} señales para ${this.nombrePuntoApoyo(origenConfirmado)}.`,
-        `Saved ${this.estadoApoyo.lecturas.length} signals for ${this.nombrePuntoApoyo(origenConfirmado)}.`,
-        `Foram salvos ${this.estadoApoyo.lecturas.length} sinais para ${this.nombrePuntoApoyo(origenConfirmado)}.`)
-      : this.texto('No se pudo guardar una lectura nueva. Vuelve a intentarlo estando en el punto confirmado.',
-        'Could not save a fresh scan. Try again at the confirmed point.',
-        'Não foi possível salvar uma leitura nova. Tente novamente no ponto confirmado.');
+      ? this.texto(`${this.nombrePuntoApoyo(origenConfirmado)} calibrado con ${elegidas.length} red(es) elegida(s).`,
+        `${this.nombrePuntoApoyo(origenConfirmado)} calibrated with ${elegidas.length} selected network(s).`,
+        `${this.nombrePuntoApoyo(origenConfirmado)} calibrado com ${elegidas.length} rede(s) escolhida(s).`)
+      : this.texto('No se pudo guardar: el escaneo tiene más de 3 minutos o las redes ya no aparecen. Vuelve a escanear.',
+        'Could not save: the scan is older than 3 minutes or the networks are gone. Scan again.',
+        'Não foi possível salvar: a leitura tem mais de 3 minutos ou as redes sumiram. Leia novamente.');
     this.changeDetectorRef.markForCheck();
   }
 
@@ -1279,8 +1335,9 @@ estadoApoyo: EstadoPosicionamientoApoyo = {
 
     this.navegacionWifi.confirmarPosicion(nodo.id);
     // Lo confirmado a mano o por QR manda sobre la estimación Wi-Fi.
-    this.origenManual = fuente === 'manual';
-    this.origenDetectadoWifi = fuente === 'wifi';
+    // La persona confirmó el punto: manda sobre la estimación automática y permite calibrarlo.
+    this.origenManual = true;
+    this.origenDetectadoWifi = false;
 
     if (
       this.seguimientoFisicoSeleccionado &&

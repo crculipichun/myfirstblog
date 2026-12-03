@@ -4,12 +4,22 @@ import { HUELLAS_WIFI } from '../data/referencias-wifi.data';
 import { MapaService } from './mapa.service';
 import { claveMuestraRadio, SenalesNubeService } from './senales-nube.service';
 import {
+  bssidValido,
+  claveAp,
+  frecuenciaDesdeCanal,
   MapaRadio,
   mapaRadioValido,
   MuestraRadio,
   muestrasDesdeHuellas,
   muestraValida
 } from './localizacion-wifi';
+
+/** Punto calibrado: el cursor solo entra ahí si todas sus redes llegan con la intensidad mínima. */
+export interface ZonaCalibrada {
+  nodoId: string;
+  nivel: number;
+  condiciones: { ap: string; rssiMinimo: number }[];
+}
 
 @Injectable({ providedIn: 'root' })
 export class MapaRadioService {
@@ -79,6 +89,26 @@ export class MapaRadioService {
       ...this.huellas,
       ...this.muestrasHuellasNube()
     ]).filter(m => m.nivel === nivel);
+  }
+
+  /** Puntos calibrados con intensidad mínima en un nivel (la última calibración de cada punto manda). */
+  zonasCalibradas(nivel: number): ZonaCalibrada[] {
+    const porNodo = new Map<string, { hora: string; zona: ZonaCalibrada }>();
+    for (const huella of [...HUELLAS_WIFI, ...this.nube.todasLasHuellas]) {
+      if (huella.nodoIds.length !== 1) continue;
+      const nodoId = huella.nodoIds[0];
+      if (this.mapa.obtenerNodoPorId(nodoId)?.nivel !== nivel) continue;
+      const condiciones = huella.lecturas
+        .filter(l => typeof l.rssiMinimo === 'number' && bssidValido(l.bssid))
+        .map(l => ({
+          ap: claveAp(l.bssid!, l.frecuenciaMhz ?? frecuenciaDesdeCanal(l.canal) ?? 2437),
+          rssiMinimo: l.rssiMinimo!
+        }));
+      if (!condiciones.length) continue;
+      const previa = porNodo.get(nodoId);
+      if (!previa || previa.hora < huella.hora) porNodo.set(nodoId, { hora: huella.hora, zona: { nodoId, nivel, condiciones } });
+    }
+    return [...porNodo.values()].map(v => v.zona);
   }
 
   private muestrasHuellasNube(): MuestraRadio[] {

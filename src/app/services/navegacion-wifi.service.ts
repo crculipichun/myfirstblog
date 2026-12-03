@@ -22,7 +22,7 @@ import {
   normalizarEscaneo,
   ObservacionRadio
 } from './localizacion-wifi';
-import { MapaRadioService } from './mapa-radio.service';
+import { MapaRadioService, ZonaCalibrada } from './mapa-radio.service';
 import { SeguimientoRutaService } from './seguimiento-ruta.service';
 import {
   CapacidadesWifiNativas,
@@ -136,6 +136,9 @@ export class NavegacionWifiService implements OnDestroy {
   private ticks = 0;
   private candidatoNivel: { nivel: number; veces: number } | null = null;
   private readonly cambiosNivel = new Subject<number>();
+  /** Última intensidad vista de cada antena (para los puntos calibrados con intensidad mínima). */
+  private readonly ultimasLecturas = new Map<string, { rssi: number; t: number }>();
+  private ultimaEstimacionPermitida: EstimacionWifi | null = null;
 
   readonly cambioNivel$ = this.cambiosNivel.asObservable();
 
@@ -555,7 +558,7 @@ private nodosPrevios = -1;
         : {};
 
     this.filtro.predecir(dt, pista);
-    const estimacion = this.filtro.estimar();
+    const estimacion = this.limitarAZonasCumplidas(this.filtro.estimar());
     const firme = !!estimacion && estimacion.confianza >= 0.45 && estimacion.incertidumbreMetros <= 7 &&
       this.lecturasRecientes(40000) > 0;
 
@@ -688,6 +691,11 @@ private nodosPrevios = -1;
       this.filtro.actualizar(obs, { desfaseDb: this.desfaseDb });
     }
 
+    for (const l of obs.lecturas) {
+      if (typeof l.rssi === 'number') this.ultimasLecturas.set(l.ap, { rssi: l.rssi, t: ahora });
+    }
+    if (obs.fuente === 'escaneo') this.moverAZonaCumplida();
+
     const lecturasMinuto = { conexion: 0, escaneo: 0, rtt: 0 };
     for (const r of this.registro) ++lecturasMinuto[r.fuente];
 
@@ -699,6 +707,45 @@ private nodosPrevios = -1;
         calidad: this.filtro?.calidadUltimaLectura ?? 0
       }
     });
+  }
+
+  /** ¿Llegan todas las redes elegidas del punto con su intensidad mínima? */
+  private zonaCumplida(zona: ZonaCalibrada): boolean {
+    const ahora = Date.now();
+    return zona.condiciones.every(c => {
+      const l = this.ultimasLecturas.get(c.ap);
+      return !!l && ahora - l.t <= 35000 && l.rssi >= c.rssiMinimo;
+    });
+  }
+
+  /** Si se cumple la intensidad elegida de un punto calibrado, el cursor se mueve a ese punto. */
+  private moverAZonaCumplida(): void {
+    if (!this.estadoInterno.value.activa || !this.filtro || this.nivel === null) return;
+    const cumplidas = this.mapaRadio.zonasCalibradas(this.nivel).filter(z => this.zonaCumplida(z));
+    if (!cumplidas.length) return;
+    // Con varias, la de mayor margen sobre su mínimo.
+    const margen = (z: ZonaCalibrada) => Math.min(...z.condiciones.map(c => (this.ultimasLecturas.get(c.ap)?.rssi ?? -200) - c.rssiMinimo));
+    const zona = cumplidas.sort((a, b) => margen(b) - margen(a))[0];
+    const e = this.ultimaEstimacionPermitida;
+    const cerca = e && ((e.origenId === zona.nodoId && e.metros <= 2) || (e.destinoId === zona.nodoId && e.largo - e.metros <= 2));
+    if (!cerca) {
+      this.origenId = zona.nodoId;
+      this.filtro.iniciar(zona.nodoId);
+    }
+  }
+
+  /** El cursor no entra a un punto calibrado si sus redes no llegan con la intensidad elegida. */
+  private limitarAZonasCumplidas(estimacion: EstimacionWifi | null): EstimacionWifi | null {
+    if (!estimacion || this.nivel === null) return estimacion;
+    const zonas = this.mapaRadio.zonasCalibradas(this.nivel);
+    if (zonas.length) {
+      const cercano = estimacion.fraccion < 0.5 ? estimacion.origenId : estimacion.destinoId;
+      const distancia = cercano === estimacion.origenId ? estimacion.metros : estimacion.largo - estimacion.metros;
+      const zona = zonas.find(z => z.nodoId === cercano);
+      if (zona && distancia <= 3 && !this.zonaCumplida(zona)) return this.ultimaEstimacionPermitida;
+    }
+    this.ultimaEstimacionPermitida = estimacion;
+    return estimacion;
   }
 
   private lecturasRecientes(ms: number): number {

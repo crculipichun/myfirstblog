@@ -4,6 +4,8 @@ export interface ReferenciaWifi {
   rssi: number;
   canal: string;
   usarParaComparar?: boolean;
+  /** Intensidad mínima (dBm) elegida al calibrar: el punto solo cuenta si la señal llega con esta fuerza o más. */
+  rssiMinimo?: number;
   frecuenciaMhz?: number;
   aproximada?: boolean;
 }

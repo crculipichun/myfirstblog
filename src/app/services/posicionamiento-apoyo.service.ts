@@ -29,6 +29,24 @@ export interface LecturaWifiActual {
   ageMs: number;
 }
 
+/** Red elegida al calibrar un punto y la intensidad mínima con que debe llegar. */
+export interface SenalSeleccionada {
+  bssid: string;
+  rssiMinimo: number;
+}
+
+/** El punto calibrado solo cuenta si todas sus redes elegidas llegan con la intensidad mínima. */
+export function cumpleIntensidadMinima(
+  lecturas: readonly Pick<LecturaWifiActual, 'bssid' | 'rssi'>[],
+  huella: HuellaWifi
+): boolean | null {
+  const condiciones = huella.lecturas.filter(r => typeof r.rssiMinimo === 'number' && r.bssid);
+  if (!condiciones.length) return null;
+  return condiciones.every(c => lecturas.some(l =>
+    l.bssid.toLowerCase() === c.bssid!.toLowerCase() && l.rssi >= c.rssiMinimo!
+  ));
+}
+
 export interface CandidatoWifi {
   huella: HuellaWifi;
   coincidencias: number;
@@ -64,7 +82,7 @@ export function compararHuellasWifi(
       item.ageMs >= 0 &&
       item.ageMs <= 30000 &&
       item.frequency >= 2400 &&
-      item.frequency < 2500
+      item.frequency < 7125
   );
 
   const bssidValido =
@@ -74,6 +92,14 @@ export function compararHuellasWifi(
 
   return huellas
     .map(huella => {
+      // Punto calibrado con intensidad mínima: solo es candidato si se cumple.
+      const umbral = cumpleIntensidadMinima(validas, huella);
+      if (umbral === false) {
+        return { huella, coincidencias: 0, coincidenciasBssid: 0, diferenciaDbm: Infinity };
+      }
+      if (umbral === true) {
+        return { huella, coincidencias: Math.max(2, huella.lecturas.length), coincidenciasBssid: huella.lecturas.length, diferenciaDbm: 0 };
+      }
       const usados = new Set<string>();
       const diferencias: number[] = [];
       let coincidenciasBssid = 0;
@@ -106,6 +132,11 @@ export function compararHuellasWifi(
             if (identidadExacta) {
               return id ===
                 referencia.bssid!.toLowerCase();
+            }
+
+            // Sin BSSID solo se compara por nombre y canal en 2,4 GHz.
+            if (item.frequency >= 2500) {
+              return false;
             }
 
             const canalActual =
@@ -234,6 +265,9 @@ export class PosicionamientoApoyoService
   private readonly claveWifi =
     'navinside.huellas-wifi-poi.v1';
 
+  private readonly claveSeleccion =
+    'navinside.senales-por-punto.v1';
+
   private readonly claveMigracionWifi =
     'navinside.huellas-wifi.subido.v1';
 
@@ -288,7 +322,7 @@ export class PosicionamientoApoyoService
           )
           .slice(-100)
           // Capturas de la APK anterior: habilita para navegar las señales 2,4 GHz buenas.
-          .map(h => h.tipo === 'registro-local'
+          .map(h => h.tipo === 'registro-local' && !h.observacion.startsWith('Calibración')
             ? {
                 ...h,
                 lecturas: h.lecturas.map(r => ({
@@ -332,23 +366,60 @@ export class PosicionamientoApoyoService
     return [...HUELLAS_WIFI,...this.nube.huellas,...this.huellasLocales.filter(h=>h.tipo==='registro-local'||!registros.has(h.nodoIds[0]))];
   }
 
-  registrarLevantamientoWifi(nodoId: string): boolean {
+  /**
+   * Guarda las señales del punto. Con `seleccion` (BSSID elegidos por el equipo al calibrar)
+   * se guardan solo esas redes y todas se usan para ubicar al navegar.
+   */
+  registrarLevantamientoWifi(nodoId: string, seleccion?: readonly SenalSeleccionada[]): boolean {
     const nodo=this.mapa.obtenerNodoPorId(nodoId);
     const estado=this.estadoInterno.value;
-    if(!nodo||nodo.restringido||estado.buscandoWifi||estado.errorWifi||!estado.lecturas.length||
-       Date.now()-this.instanteWifi>10000||this.instanteWifi>Date.now()+1000) return false;
+    const minimos=seleccion?new Map(seleccion.map(x=>[x.bssid.toLowerCase(),x.rssiMinimo])):null;
+    const elegidas=minimos?new Set(minimos.keys()):null;
+    const lecturasPunto=elegidas?estado.lecturas.filter(r=>elegidas.has(r.bssid.toLowerCase())):estado.lecturas;
+    // Al elegir redes a mano se da más tiempo (3 min) entre el escaneo y el guardado.
+    const vigenciaMs=elegidas?180000:10000;
+    if(!nodo||nodo.restringido||estado.buscandoWifi||estado.errorWifi||!lecturasPunto.length||
+       Date.now()-this.instanteWifi>vigenciaMs||this.instanteWifi>Date.now()+1000) return false;
     const huella:HuellaWifi={id:`registro:${nodoId}`,tipo:'registro-local',nombre:nodo.nombre,nodoIds:[nodoId],
-      hora:new Date(this.instanteWifi).toISOString(),observacion:'Captura local en un punto confirmado por el usuario. Inventario de señales; no equivale a una calibración de posicionamiento.',
-      lecturas:estado.lecturas.map(r=>({ssid:r.ssid,bssid:r.bssid.toLowerCase(),rssi:r.rssi,frecuenciaMhz:r.frequency,
+      hora:new Date(this.instanteWifi).toISOString(),
+      observacion:elegidas
+        ?'Calibración del punto con las señales Wi-Fi seleccionadas por el equipo.'
+        :'Captura local en un punto confirmado por el usuario. Inventario de señales; no equivale a una calibración de posicionamiento.',
+      lecturas:lecturasPunto.map(r=>({ssid:r.ssid,bssid:r.bssid.toLowerCase(),rssi:r.rssi,frecuenciaMhz:r.frequency,
         canal:String(r.frequency===2484?14:r.frequency>=2400&&r.frequency<2500?(r.frequency-2407)/5:
           r.frequency>=5000&&r.frequency<5900?(r.frequency-5000)/5:'—'),
         // Las señales 2,4 GHz con buena intensidad sirven para ubicar al navegar.
-        usarParaComparar:r.frequency>=2400&&r.frequency<2500&&r.rssi>=-85}))};
+        usarParaComparar:elegidas?true:r.frequency>=2400&&r.frequency<2500&&r.rssi>=-85,
+        ...(minimos?.has(r.bssid.toLowerCase())?{rssiMinimo:minimos.get(r.bssid.toLowerCase())}:{})}))};
+    if(seleccion)this.guardarSeleccionPunto(nodoId,[...seleccion]);
     const siguientes=[...this.huellasLocales.filter(h=>h.id!==huella.id),huella].slice(-100);
     try{localStorage.setItem(this.claveWifi,JSON.stringify(siguientes));this.huellasLocales=siguientes;}
     catch{return false;}
     this.nube.guardarHuella(huella, nodo.nivel ?? null);
     return true;
+  }
+
+  /** Redes elegidas la última vez para este punto (para dejarlas marcadas al volver a calibrar). */
+  seleccionGuardadaPunto(nodoId: string): SenalSeleccionada[] | null {
+    try {
+      const datos = JSON.parse(localStorage.getItem(this.claveSeleccion) ?? '{}') as Record<string, unknown>;
+      const lista = datos[nodoId];
+      return Array.isArray(lista) && lista.every(x => x && typeof x.bssid === 'string' && Number.isFinite(x.rssiMinimo))
+        ? lista as SenalSeleccionada[]
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private guardarSeleccionPunto(nodoId: string, seleccion: SenalSeleccionada[]): void {
+    try {
+      const datos = JSON.parse(localStorage.getItem(this.claveSeleccion) ?? '{}') as Record<string, SenalSeleccionada[]>;
+      datos[nodoId] = seleccion;
+      localStorage.setItem(this.claveSeleccion, JSON.stringify(datos));
+    } catch {
+      // La selección es solo una comodidad; si no se guarda no afecta la calibración.
+    }
   }
 
   async buscarWifi(): Promise<void> {

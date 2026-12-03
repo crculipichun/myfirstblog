@@ -62,7 +62,7 @@ let filas;
 try {
   filas = await leerTodo(
     'wifi_lecturas',
-    'grupo,tipo,nivel,origen_id,destino_id,nodo_id,nombre,fraccion,fuente,ap,ssid,bssid,frecuencia_mhz,canal,rssi,distancia_m,desviacion_m,usar_para_comparar,timestamp_ms,capturado_en'
+    'grupo,tipo,nivel,origen_id,destino_id,nodo_id,nombre,fraccion,fuente,ap,ssid,bssid,frecuencia_mhz,canal,rssi,distancia_m,desviacion_m,usar_para_comparar,rssi_minimo,timestamp_ms,capturado_en'
   );
 } catch (error) {
   console.warn(`No se pudieron descargar las señales (${error.message}). Se mantienen las ya incorporadas.`);
@@ -97,6 +97,7 @@ for (const [grupo, lista] of grupos) {
           rssi: num(f.rssi),
           canal: f.canal ?? '—',
           ...(num(f.frecuencia_mhz) !== undefined ? { frecuenciaMhz: num(f.frecuencia_mhz) } : {}),
+          ...(num(f.rssi_minimo) !== undefined ? { rssiMinimo: num(f.rssi_minimo) } : {}),
           usarParaComparar: f.usar_para_comparar ?? (num(f.frecuencia_mhz) >= 2400 && num(f.frecuencia_mhz) < 2500 && num(f.rssi) >= -85)
         }))
     });

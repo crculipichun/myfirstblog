@@ -13,6 +13,15 @@ Al navegar, la app combina las señales del código, de la base de datos (de tod
 - Al pulsar «Llegué» en un tramo o al terminar la captura de 20 s en un punto, el cursor se ubica en el punto donde terminaste y empieza a moverse solo con las señales recién guardadas (se activa «Seguirme con Wi-Fi»).
 - Lo mismo ocurre al guardar las señales de un punto confirmado y al iniciar «Seguir al caminar»: el cursor no avanza por animación, sino a medida que la persona camina, según las señales Wi-Fi que lee el teléfono (y los pasos detectados entre escaneos).
 
+## Calibrar un punto con señales elegidas
+
+1. Confirma el punto con «Aquí estoy» (o el QR del lugar).
+2. Toca **Calibrar este punto: elegir señales Wi-Fi**. Aparecen las redes detectadas con su intensidad actual.
+3. Marca las redes que quieres usar y ajusta la **intensidad mínima** (dBm) de cada una. Por defecto es 5 dB menos que la lectura actual.
+4. Toca **Guardar**. Se guarda en el teléfono, en `wifi_lecturas` (columna `rssi_minimo`) y se incorpora al código en la próxima APK.
+
+Desde entonces el cursor **solo se mueve a ese punto cuando todas las redes marcadas llegan con su intensidad mínima o más**; si llegan, el cursor salta a ese punto. Al volver a calibrar el mismo punto, quedan marcadas las redes y mínimos anteriores.
+
 ## Puesta en marcha (una sola vez)
 
 1. En Supabase → SQL Editor, ejecutar `supabase/senales-wifi.sql` (agrega a `wifi_lecturas` las columnas que falten, sin borrar nada).
