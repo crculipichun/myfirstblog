@@ -1,5 +1,8 @@
 apply plugin: 'com.android.application'
 
+// -Pcalibrador genera la APK aparte «NavInside Calibrador» (graba recorridos con intensidades Wi-Fi).
+def esCalibrador = project.hasProperty('calibrador')
+
 android {
     namespace = "cl.allendgonza.navinsidehippocampus"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -14,11 +17,16 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    sourceSets {
+        debug {
+            res.srcDirs = [esCalibrador ? 'src/calibrador/res' : 'src/debug/res']
+        }
+    }
     buildTypes {
         debug {
             // Se instala al lado de la versión anterior: no se pierden las mediciones
             // guardadas en esa app mientras se exportan e importan.
-            applicationIdSuffix ".senales"
+            applicationIdSuffix esCalibrador ? ".calibrador" : ".senales"
         }
         release {
             minifyEnabled false

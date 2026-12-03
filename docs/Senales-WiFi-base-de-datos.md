@@ -13,6 +13,18 @@ Al navegar, la app combina las señales del código, de la base de datos (de tod
 - Al pulsar «Llegué» en un tramo o al terminar la captura de 20 s en un punto, el cursor se ubica en el punto donde terminaste y empieza a moverse solo con las señales recién guardadas (se activa «Seguirme con Wi-Fi»).
 - Lo mismo ocurre al guardar las señales de un punto confirmado y al iniciar «Seguir al caminar»: el cursor no avanza por animación, sino a medida que la persona camina, según las señales Wi-Fi que lee el teléfono (y los pasos detectados entre escaneos).
 
+## App aparte: NavInside Calibrador
+
+Cada versión publica dos APK en Releases: `NavInside-Actualizada-debug.apk` (usuarios) y `NavInside-Calibrador-debug.apk` (equipo). El Calibrador se instala aparte y abre directo en la pantalla de recorridos:
+
+1. Elige nivel, **Desde** y **Hasta** (o toca los puntos en el plano). La ruta se dibuja en el plano.
+2. Pulsa **Iniciar recorrido** y camina: la app graba sola las intensidades de todas las señales Wi-Fi y el cursor avanza por el plano.
+3. Al llegar a cada punto pulsa **Llegué**: el tramo se guarda y empieza solo el siguiente.
+4. Al terminar, conviene **grabar el recorrido de vuelta** para tener más mediciones.
+
+Los tramos grabados se suben a `wifi_lecturas` y la app de usuarios los usa para mover el cursor en esos recorridos.
+Para grabar muchas mediciones, desactiva en el teléfono «Limitación de búsqueda de Wi-Fi» (Opciones de desarrollador).
+
 ## Calibrar un punto con señales elegidas
 
 1. Confirma el punto con «Aquí estoy» (o el QR del lugar).

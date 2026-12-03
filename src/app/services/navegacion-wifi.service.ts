@@ -142,6 +142,9 @@ export class NavegacionWifiService implements OnDestroy {
 
   readonly cambioNivel$ = this.cambiosNivel.asObservable();
 
+  /** Redes del último escaneo, con su intensidad, para mostrarlas en vivo. */
+  readonly redes$ = new BehaviorSubject<{ ssid: string; bssid: string; rssi: number; frecuencia: number; t: number }[]>([]);
+
   private readonly alOrientar = (evento: Event): void => {
     const e = evento as DeviceOrientationEvent & { webkitCompassHeading?: number };
     const absoluto = e.type === 'deviceorientationabsolute' || e.absolute === true;
@@ -625,6 +628,10 @@ private nodosPrevios = -1;
 
   private procesarEscaneo(r: ResultadoEscaneoNativo): void {
     if (!Array.isArray(r.networks) || !r.networks.length) return;
+    this.redes$.next(r.networks
+      .filter(n => typeof n.bssid === 'string' && Number.isFinite(n.rssi) && n.ageMs <= 15000)
+      .map(n => ({ ssid: n.ssid ?? '', bssid: n.bssid.toLowerCase(), rssi: n.rssi, frecuencia: n.frequency, t: r.timestamp - n.ageMs }))
+      .sort((a, b) => b.rssi - a.rssi));
 
     const edad = Number.isFinite(r.newestAgeMs) && r.newestAgeMs! >= 0 ? r.newestAgeMs! : 0;
     const instante = r.timestamp - edad;

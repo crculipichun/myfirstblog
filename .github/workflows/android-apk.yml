@@ -1,5 +1,5 @@
 name: APK Android
-# Compila la APK: calibración de puntos con señales e intensidad mínima elegidas.
+# Compila la APK de usuarios y la APK aparte NavInside Calibrador.
 
 on:
   workflow_dispatch:
@@ -73,11 +73,18 @@ jobs:
           cp "$apk" entrega/NavInside-Actualizada-debug.apk
           sha256sum entrega/NavInside-Actualizada-debug.apk
 
+      - name: Build calibrator APK (NavInside Calibrador)
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon assembleDebug -Pcalibrador --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../entrega/NavInside-Calibrador-debug.apk
+          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify ../entrega/NavInside-Calibrador-debug.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: NavInside-APK-actualizada
-          path: entrega/NavInside-Actualizada-debug.apk
+          path: entrega/*.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -87,8 +94,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           tag="apk-${{ github.run_number }}"
-          gh release create "$tag" entrega/NavInside-Actualizada-debug.apk \
+          gh release create "$tag" entrega/NavInside-Actualizada-debug.apk entrega/NavInside-Calibrador-debug.apk \
             --target "${{ github.sha }}" \
             --title "NavInside APK ${{ github.run_number }}" \
-            --notes "APK de pruebas: señales Wi-Fi guardadas en Supabase (incluida wifi_lecturas) e incorporadas al código; cursor que avanza con las señales Wi-Fi al caminar." \
+            --notes "NavInside-Actualizada-debug.apk: app para usuarios. NavInside-Calibrador-debug.apk: app aparte para grabar recorridos con intensidades Wi-Fi. Cambios: señales Wi-Fi guardadas en Supabase (incluida wifi_lecturas) e incorporadas al código; cursor que avanza con las señales Wi-Fi al caminar." \
             --latest

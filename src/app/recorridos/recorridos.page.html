@@ -1,0 +1,114 @@
+<ion-content>
+  <main class="cal">
+    <header class="cal__cabecera">
+      <h1>NavInside Calibrador</h1>
+      <p>Camina por la ruta y la app graba sola la intensidad de las señales Wi-Fi. Los recorridos quedan establecidos para los usuarios.</p>
+    </header>
+
+    @if (!disponible) {
+      <p class="cal__aviso">Esta app debe usarse en el teléfono Android (la grabación de señales no funciona en el navegador).</p>
+    }
+    @if (escaneoLimitado) {
+      <p class="cal__aviso">
+        Android está limitando las búsquedas de Wi-Fi (una cada ~30 s). Para grabar muchas más mediciones:
+        Ajustes → Opciones de desarrollador → desactiva <strong>«Limitación de búsqueda de Wi-Fi»</strong>.
+      </p>
+    }
+
+    <section class="cal__seleccion">
+      <label>Nivel
+        <select [value]="nivel" (change)="cambiarNivel($any($event.target).value)" [disabled]="fase === 'grabando'">
+          @for (n of niveles; track n) { <option [value]="n">{{ n === 6 ? 'Piso' : 'Nivel' }} {{ n }}</option> }
+        </select>
+      </label>
+      <label>Desde
+        <select [value]="origen" (change)="cambiarOrigen($any($event.target).value)" [disabled]="fase === 'grabando'">
+          <option value="">Elige el punto de partida</option>
+          @for (l of lugares; track l.id) { <option [value]="l.id">{{ l.nombre }}</option> }
+        </select>
+      </label>
+      <label>Hasta
+        <select [value]="destino" (change)="cambiarDestino($any($event.target).value)" [disabled]="fase === 'grabando'">
+          <option value="">Elige el punto de llegada</option>
+          @for (l of lugares; track l.id) { @if (l.id !== origen) { <option [value]="l.id">{{ l.nombre }}</option> } }
+        </select>
+      </label>
+      <p class="cal__nota">También puedes tocar los puntos en el plano: primero la partida y luego la llegada.</p>
+    </section>
+
+    <div class="cal__plano">
+      <iframe #plano [src]="urlPlano" title="Plano del nivel"></iframe>
+    </div>
+
+    @if (mensaje) { <p class="cal__mensaje" role="status">{{ mensaje }}</p> }
+
+    @if (tramos.length) {
+      <section class="cal__tramos">
+        <h2>Ruta: {{ tramos.length }} tramo(s)</h2>
+        <ol>
+          @for (t of tramos; track $index; let i = $index) {
+            <li [class.activo]="i === indice && fase === 'grabando'" [attr.data-estado]="t.estado">
+              {{ t.desde.nombre }} → {{ t.hasta.nombre }}
+              @if (t.largo) { · {{ t.largo.toFixed(1) }} m }
+              · @switch (t.estado) {
+                @case ('grabando') { grabando: {{ t.muestras }} mediciones }
+                @case ('listo') { ✓ {{ t.muestras }} mediciones }
+                @case ('sin-datos') { sin lecturas, repetir }
+                @default { pendiente }
+              }
+            </li>
+          }
+        </ol>
+
+        @if (fase === 'eligiendo') {
+          <button type="button" class="cal__principal" (click)="iniciar()" [disabled]="!disponible">Iniciar recorrido</button>
+          <button type="button" (click)="invertir()">Invertir sentido</button>
+        }
+        @if (fase === 'grabando' && tramoActual; as t) {
+          <p class="cal__progreso">Grabando hacia <strong>{{ t.hasta.nombre }}</strong> · {{ segundos }} s · {{ t.muestras }} mediciones</p>
+          <button type="button" class="cal__principal" (click)="llegue()">Llegué a {{ t.hasta.nombre }}</button>
+          <button type="button" (click)="repetirTramo()">Repetir este tramo</button>
+          <button type="button" (click)="cancelar()">Cancelar</button>
+        }
+        @if (fase === 'terminado') {
+          <button type="button" class="cal__principal" (click)="invertir()">Grabar el recorrido de vuelta</button>
+        }
+      </section>
+    }
+
+    <section class="cal__senales">
+      <h2>Señales en vivo</h2>
+      @if (!redes.length) {
+        <p class="cal__nota">Aparecerán al iniciar un recorrido.</p>
+      }
+      <ul>
+        @for (r of redes; track r.bssid) {
+          <li>
+            <span class="cal__red">{{ r.ssid || 'Red oculta' }} <small>{{ banda(r.frecuencia) }} GHz · {{ r.bssid }}</small></span>
+            <span class="cal__barra"><span [style.width.%]="barra(r.rssi)"></span></span>
+            <strong>{{ r.rssi }} dBm</strong>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <section class="cal__resumen">
+      <h2>Recorridos establecidos en este nivel</h2>
+      <p>{{ resumenNivel.tramos }} tramo(s) con mediciones · {{ resumenNivel.locales }} de este teléfono · {{ resumenNivel.compartidas }} de la base de datos</p>
+      <ul>
+        @for (t of recorridosEstablecidos; track t.a + t.b) {
+          <li>{{ nombre(t.a) }} — {{ nombre(t.b) }} · {{ t.muestras }} mediciones</li>
+        }
+      </ul>
+      <p>
+        Base de datos (wifi_lecturas):
+        @if (estadoNube.sincronizando) { sincronizando… }
+        @else if (estadoNube.pendientes) { {{ estadoNube.pendientes }} señales por subir }
+        @else if (estadoNube.ultimaSincronizacion) { todo guardado }
+        @else { sin sincronizar }
+        @if (estadoNube.error) { · error: {{ estadoNube.error }} }
+        <button type="button" (click)="sincronizar()" [disabled]="estadoNube.sincronizando">Sincronizar</button>
+      </p>
+    </section>
+  </main>
+</ion-content>
