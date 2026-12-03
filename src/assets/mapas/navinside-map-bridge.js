@@ -201,9 +201,17 @@
   function drawHostRoute() {
     routeG.innerHTML='';routePoints=[];unplaced=false;
     const list=state.route||[];
+    const paths=list.slice(0,-1).map((n,i)=>n.level===D.floor&&list[i+1].level===D.floor
+      ?pathBetween(visualId(n.id),visualId(list[i+1].id)):null);
+    // Sin "ida y vuelta": si la ruta entra a un punto intermedio (sala o pasillo sin salida)
+    // solo para volver por el mismo camino, se dibuja pasando de largo por el pasillo.
+    for(let i=0;i<paths.length-1;i++){
+      const a=paths[i],b=paths[i+1];
+      while(a&&b&&a.length>=2&&b.length>=2&&a[a.length-2]===b[1]){a.pop();b.shift();}
+    }
     for(let i=0;i<list.length-1;i++){
       if(list[i].level!==D.floor||list[i+1].level!==D.floor)continue;
-      const path=pathBetween(visualId(list[i].id),visualId(list[i+1].id));
+      const path=paths[i]||[];
       const points=pathPoints(path);
       if(!points.length){unplaced=true;continue;}
       routePoints.push(...points);

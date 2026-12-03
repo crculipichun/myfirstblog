@@ -1,5 +1,5 @@
 name: APK Android
-# Compila la APK de usuarios y la APK aparte NavInside Calibrador.
+# Compila las APK: rutas sin ida y vuelta, calibrador legible.
 
 on:
   workflow_dispatch:

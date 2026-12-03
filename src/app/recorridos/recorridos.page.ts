@@ -332,11 +332,19 @@ export class RecorridosPage implements OnDestroy {
       legs: this.tramos.map(t => ({ fromId: t.desde.id, toId: t.hasta.id, meters: t.largo })),
       metraje: [], labels: Object.fromEntries(this.nodos.map(n => [n.id, n.nombre])),
       places: this.lugares.map(n => ({ id: n.id, level: n.nivel })), photos: {},
-      language: 'es', accessible: false, visible: true, waze: false, instruction: '',
+      language: 'es', accessible: false, visible: true, waze: false, instruction: this.instruccionPlano(),
       voiceDurationMs: 0, voiceActive: false, guidanceContext: 'calibrador', guidanceEnabled: false,
       physical: null, orientation: []
     }, window.location.origin);
     this.enviarCursor();
+  }
+
+  private instruccionPlano(): string {
+    const t = this.tramoActual;
+    if (this.fase === 'grabando' && t) return `Grabando señales: camina hacia ${t.hasta.nombre} y pulsa «Llegué».`;
+    if (this.fase === 'terminado') return 'Recorrido establecido. Puedes grabar el de vuelta.';
+    if (this.tramos.length) return `Ruta lista: ${this.tramos.length} tramo(s). Pulsa «Iniciar recorrido».`;
+    return 'Elige el punto de partida y el de llegada.';
   }
 
   /** Mueve el cursor del plano por el tramo que se está grabando (según los pasos o el tiempo). */
