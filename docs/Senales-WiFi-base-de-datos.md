@@ -3,7 +3,7 @@
 Las señales que se capturan desde los teléfonos (recorridos por tramo, capturas en un punto y huellas Wi-Fi) se guardan ahora en tres lugares:
 
 1. **En el teléfono**, como antes (respaldo inmediato).
-2. **En Supabase**, en las tablas `muestras_radio` y `huellas_wifi`, y además **una fila por cada señal leída en `wifi_lecturas`** (punto o tramo, nivel, SSID/BSSID o antena, frecuencia, canal, RSSI en dBm, dispositivo y hora). Si no hay conexión, quedan en cola y se suben solas al volver la señal. El panel de navegación Wi-Fi muestra el estado y tiene un botón **Sincronizar**.
+2. **En Supabase, en la tabla `wifi_lecturas`**: una fila por cada señal leída (punto o tramo, nivel, SSID/BSSID o antena, frecuencia, canal, RSSI en dBm, dispositivo y hora). La app lee esta misma tabla para navegar. Si no hay conexión, quedan en cola y se suben solas al volver la señal. El panel de navegación Wi-Fi muestra el estado y tiene un botón **Sincronizar**.
 3. **En el código**, en `src/assets/mapa-radio/mapa-radio.json` y `huellas-capturadas.json`, con `npm run senales:incorporar`. Este paso se ejecuta automáticamente antes de compilar la APK (GitHub Actions y `CREAR-APK-ANDROID.bat`), así que la APK navega con todas las señales aunque no tenga internet.
 
 Al navegar, la app combina las señales del código, de la base de datos (de todos los teléfonos) y del propio teléfono, sin duplicados.
@@ -15,7 +15,7 @@ Al navegar, la app combina las señales del código, de la base de datos (de tod
 
 ## Puesta en marcha (una sola vez)
 
-1. En Supabase → SQL Editor, ejecutar `supabase/senales-wifi.sql`.
+1. En Supabase → SQL Editor, ejecutar `supabase/senales-wifi.sql` (agrega a `wifi_lecturas` las columnas que falten, sin borrar nada).
 2. Compilar e **instalar la nueva APK encima de la anterior, sin desinstalar**. Al abrirse, sube automáticamente a la base de datos todo lo que el teléfono ya tenía guardado (incluidas las mediciones hechas con la versión anterior).
 3. Para dejar las señales en el repositorio: `npm run senales:incorporar` y hacer commit de los dos JSON de `src/assets/mapa-radio/`.
 

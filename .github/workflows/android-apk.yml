@@ -1,4 +1,5 @@
 name: APK Android
+# Compila la APK con las señales guardadas en wifi_lecturas.
 
 on:
   workflow_dispatch:

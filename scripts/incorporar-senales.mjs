@@ -31,7 +31,7 @@ async function leerTodo(tabla, columnas) {
   const filas = [];
   for (let desde = 0; ; desde += PAGINA) {
     const respuesta = await fetch(
-      `${url}/rest/v1/${tabla}?select=${columnas}&mapa_id=eq.${MAPA_ID}&order=id`,
+      `${url}/rest/v1/${tabla}?select=${columnas}&mapa_id=eq.${MAPA_ID}&order=clave`,
       {
         headers: {
           apikey: clave,
@@ -58,14 +58,60 @@ async function leerJson(ruta, porDefecto) {
 const claveMuestra = m =>
   [m.nivel, m.origenId, m.destinoId, m.fuente, m.timestamp, Number(m.fraccion).toFixed(4)].join('|');
 
-let filasMuestras;
-let filasHuellas;
+let filas;
 try {
-  filasMuestras = await leerTodo('muestras_radio', 'nivel,origen_id,destino_id,fraccion,fuente,timestamp_ms,lecturas');
-  filasHuellas = await leerTodo('huellas_wifi', 'id,nodo_id,nombre,tipo,hora,observacion,lecturas');
+  filas = await leerTodo(
+    'wifi_lecturas',
+    'grupo,tipo,nivel,origen_id,destino_id,nodo_id,nombre,fraccion,fuente,ap,ssid,bssid,frecuencia_mhz,canal,rssi,distancia_m,desviacion_m,usar_para_comparar,timestamp_ms,capturado_en'
+  );
 } catch (error) {
   console.warn(`No se pudieron descargar las señales (${error.message}). Se mantienen las ya incorporadas.`);
   process.exit(0);
+}
+
+// Agrupa las filas de wifi_lecturas por captura.
+const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
+const grupos = new Map();
+for (const f of filas) {
+  if (!f.grupo) continue;
+  if (!grupos.has(f.grupo)) grupos.set(f.grupo, []);
+  grupos.get(f.grupo).push(f);
+}
+const filasMuestras = [];
+const filasHuellas = [];
+for (const [grupo, lista] of grupos) {
+  const f0 = lista[0];
+  if (f0.tipo === 'huella') {
+    filasHuellas.push({
+      id: grupo,
+      nodo_id: f0.nodo_id ?? f0.origen_id,
+      nombre: f0.nombre ?? f0.nodo_id ?? f0.origen_id,
+      tipo: 'registro-local',
+      hora: f0.capturado_en ?? new Date(num(f0.timestamp_ms) ?? 0).toISOString(),
+      observacion: 'Captura Wi-Fi guardada desde un dispositivo en un punto confirmado.',
+      lecturas: lista
+        .filter(f => num(f.rssi) !== undefined)
+        .map(f => ({
+          ssid: f.ssid ?? '',
+          bssid: f.bssid ? f.bssid.toLowerCase() : null,
+          rssi: num(f.rssi),
+          canal: f.canal ?? '—',
+          ...(num(f.frecuencia_mhz) !== undefined ? { frecuenciaMhz: num(f.frecuencia_mhz) } : {}),
+          usarParaComparar: f.usar_para_comparar ?? (num(f.frecuencia_mhz) >= 2400 && num(f.frecuencia_mhz) < 2500 && num(f.rssi) >= -85)
+        }))
+    });
+  } else {
+    const lecturas = lista.filter(f => f.ap).map(f => {
+      const l = { ap: f.ap };
+      if (num(f.rssi) !== undefined) l.rssi = num(f.rssi);
+      if (num(f.distancia_m) !== undefined) l.distanciaM = num(f.distancia_m);
+      if (num(f.desviacion_m) !== undefined) l.desviacionM = num(f.desviacion_m);
+      return l;
+    });
+    if (lecturas.length && num(f0.nivel) !== undefined && ['escaneo', 'conexion', 'rtt'].includes(f0.fuente)) {
+      filasMuestras.push({ ...f0, lecturas });
+    }
+  }
 }
 
 // Mapa de radio: se suman las muestras nuevas a las que ya estaban en el código.
