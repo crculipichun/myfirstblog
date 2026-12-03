@@ -74,6 +74,11 @@ export class HomePage implements OnDestroy, AfterViewChecked {
   @ViewChild("selectorUbicacion") private selectorUbicacion?: ElementRef<HTMLSelectElement>;
   private enfocarUbicacionPendiente = false;
   private cursorWifiPorSeguimiento = false;
+  private ubicacionAutomaticaIniciada = false;
+  /** El usuario eligió el origen a mano: no se reemplaza por la ubicación Wi-Fi. */
+  origenManual = false;
+  /** El origen actual viene de la ubicación detectada con las señales Wi-Fi. */
+  origenDetectadoWifi = false;
   private firmaCursorMapa = "";
   private firmaWifiMapa = "";
   private readonly navegacionWifi = inject(NavegacionWifiService);
@@ -245,6 +250,7 @@ estadoApoyo: EstadoPosicionamientoApoyo = {
       this.navegacionWifi.estado$.subscribe(estado => {
         this.estadoWifi = estado;
         this.enviarPosicionWifi();
+        this.usarUbicacionWifiComoOrigen(estado);
       })
     );
 
@@ -252,6 +258,8 @@ estadoApoyo: EstadoPosicionamientoApoyo = {
       this.navegacionWifi.cambioNivel$.subscribe(nivel => {
         if (!this.estadoWifi?.activa || nivel === this.nivelVisualizado || ![1, 3, 4, 5, 6].includes(nivel)) return;
         this.mostrarNivelMapa(nivel as 1 | 3 | 4 | 5 | 6);
+        // El cursor sigue funcionando en el nuevo nivel.
+        this.navegacionWifi.configurar(nivel, this.nodosMapa, this.conexionesMapa, this.rutaCalculada, this.origen || null);
         this.mensajeApoyo = this.texto(
           `Wi-Fi: parece que estás en el ${nivel === 6 ? 'piso' : 'nivel'} ${nivel}.`,
           `Wi-Fi: you seem to be on ${nivel === 6 ? 'floor' : 'level'} ${nivel}.`,
@@ -1270,6 +1278,9 @@ estadoApoyo: EstadoPosicionamientoApoyo = {
     }
 
     this.navegacionWifi.confirmarPosicion(nodo.id);
+    // Lo confirmado a mano o por QR manda sobre la estimación Wi-Fi.
+    this.origenManual = fuente === 'manual';
+    this.origenDetectadoWifi = fuente === 'wifi';
 
     if (
       this.seguimientoFisicoSeleccionado &&
@@ -2985,6 +2996,43 @@ vistaMapa = true;
     if (this.movimientoEnCurso) {
       this.continuarRecorridoAutomatico();
     }
+
+    this.iniciarUbicacionAutomatica();
+  }
+
+  /**
+   * Al abrir la app empieza a escuchar las señales Wi-Fi para ubicar a la persona
+   * sin que tenga que elegir el origen. Sin conexión a ninguna red ni internet.
+   */
+  private iniciarUbicacionAutomatica(): void {
+    if (this.ubicacionAutomaticaIniciada || !this.navegacionWifi.disponible || !this.nodosMapa.length) return;
+    this.ubicacionAutomaticaIniciada = true;
+    this.navegacionWifi.configurar(this.nivelVisualizado, this.nodosMapa, this.conexionesMapa, this.rutaCalculada, this.origen || null);
+    if (!this.estadoWifi?.activa) void this.navegacionWifi.iniciar();
+  }
+
+  /** Usa la posición estimada con las señales Wi-Fi como origen de la ruta. */
+  private usarUbicacionWifiComoOrigen(estado: EstadoNavegacionWifi): void {
+    const e = estado.estimacion;
+    if (!estado.activa || !estado.firme || !e || this.origenManual || this.seguimientoFisicoSeleccionado || this.paginaDestruida) return;
+
+    const cercano = e.fraccion < 0.5 ? e.origenId : e.destinoId;
+    const otro = cercano === e.origenId ? e.destinoId : e.origenId;
+    const esLugar = (id: string) => this.lugares.some(l => l.id === id);
+    const id = esLugar(cercano) ? cercano : esLugar(otro) ? otro : null;
+    if (!id || id === this.origen) return;
+
+    this.origen = id;
+    this.origenDetectadoWifi = true;
+    this.origenConfirmadoSeguimiento = true;
+    const nodo = this.nodosMapa.find(n => n.id === id);
+    this.mensajeApoyo = this.texto(
+      `Te ubicamos por Wi-Fi cerca de ${nodo ? this.nombreNodo(nodo) : id}.`,
+      `Wi-Fi located you near ${nodo ? this.nombreNodo(nodo) : id}.`,
+      `O Wi-Fi localizou você perto de ${nodo ? this.nombreNodo(nodo) : id}.`
+    );
+    if (this.destino && this.destino !== id) this.calcularRuta();
+    this.changeDetectorRef.markForCheck();
   }
 
   private obtenerMensajeMapaInvalido(): string {

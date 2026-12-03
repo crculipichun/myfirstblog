@@ -28,16 +28,17 @@ window.NAVINSIDE_MAPS = {
       'restaurant-faro-nivel-3':'far','acceso-faro-nivel-3':'fa','terraza-faro-nivel-3':'far',
       'tramo-accesible-nivel-3-asc1':'asc1','tramo-accesible-nivel-3-j1':'j1','tramo-accesible-nivel-3-ban':'ban','tramo-accesible-nivel-3-j2':'j2','tramo-accesible-nivel-3-vf':'vf','tramo-accesible-nivel-3-fa':'fa','tramo-accesible-nivel-3-pp':'pp','tramo-accesible-nivel-3-eat':'eat','tramo-accesible-nivel-3-pri':'pri','tramo-accesible-nivel-3-pc':'pc','tramo-accesible-nivel-3-ec':'ec','tramo-accesible-nivel-3-hall':'hall','tramo-accesible-nivel-3-k0':'k0','tramo-accesible-nivel-3-k1':'k1','tramo-accesible-nivel-3-k2':'k2',
       'canchas-tenis-nivel-3':'ten1','piscina-tobogan-nivel-3':'ext','jacuzzi-nivel-3':'jac',
-      'mirador-nivel-3':'mir','banos-camarines-nivel-3':'ban','ascensor-habitaciones-nivel-3':'mir',
+      'mirador-nivel-3':'mir','banos-camarines-nivel-3':'ban','ascensor-habitaciones-nivel-3':'asc3',
+      'tramo-accesible-nivel-3-j3':'j3','tramo-accesible-nivel-3-j4':'j4','tramo-accesible-nivel-3-j5':'j5','tramo-accesible-nivel-3-j6':'j6',
       'acceso-escalera-izquierda-nivel-3':'asc','acceso-escalera-derecha-nivel-3':'asc'
     },
     destinations: {
       asc:'ascensor-central-nivel-3',asc1:'ascensor-central-nivel-3',asc2:'ascensor-central-nivel-3',
       pri:'piscina-acceso-escalones-nivel-3',tem:'piscina-temperada-nivel-3',far:'restaurant-faro-nivel-3',
       fa:'acceso-faro-nivel-3',ten1:'canchas-tenis-nivel-3',ext:'piscina-tobogan-nivel-3',
-      jac:'jacuzzi-nivel-3',mir:'mirador-nivel-3',ban:'banos-camarines-nivel-3'
+      jac:'jacuzzi-nivel-3',mir:'mirador-nivel-3',ban:'banos-camarines-nivel-3',asc3:'ascensor-habitaciones-nivel-3'
     },
-    references:['terraza-faro-nivel-3','ascensor-habitaciones-nivel-3','canchas-tenis-nivel-3',
+    references:['terraza-faro-nivel-3','canchas-tenis-nivel-3',
       'acceso-escalera-izquierda-nivel-3','acceso-escalera-derecha-nivel-3'],
     keepNames:['asc1','asc2','pri','ten1','ten2']
   },

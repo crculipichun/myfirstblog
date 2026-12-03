@@ -238,10 +238,15 @@
       <div class="seleccion-voz">
         <label>
           {{ traducir('origen') }}
+          @if (origenDetectadoWifi && !origenManual) {
+            <small> · {{ texto('tu ubicación por Wi-Fi', 'your Wi-Fi location', 'sua localização por Wi-Fi') }}</small>
+          } @else if (wifiDisponible && !origen) {
+            <small> · {{ texto('buscando tu ubicación por Wi-Fi…', 'finding your location by Wi-Fi…', 'procurando sua localização por Wi-Fi…') }}</small>
+          }
           <div class="seleccion-voz__control">
             <select
               [value]="origen"
-              (change)="origen = $any($event.target).value; cambiarSeleccionRuta()"
+              (change)="origen = $any($event.target).value; origenManual = !!origen; origenDetectadoWifi = false; cambiarSeleccionRuta()"
             >
               <option value="">
                 {{ traducir('seleccionarOrigen') }}

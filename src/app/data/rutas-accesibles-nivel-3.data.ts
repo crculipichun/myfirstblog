@@ -22,6 +22,16 @@ const COORDENADAS = {
   k1: [1330, 1045],
   k2: [1587, 1045],
   ten1: [1587, 970],
+  // Resto del plano del nivel 3 (nivel-3-navegacion.html): Faro, piscina con tobogán, jacuzzi y mirador.
+  far: [606, 808],
+  j3: [565, 690],
+  ext: [478, 686],
+  j4: [398, 598],
+  j5: [300, 520],
+  jac: [330, 463],
+  j6: [430, 785],
+  mir: [337, 876],
+  asc3: [520, 870],
 } as const;
 type PuntoPlano = keyof typeof COORDENADAS;
 
@@ -30,6 +40,11 @@ const PUNTOS_EXISTENTES: Partial<Record<PuntoPlano, string>> = {
   ten1: 'canchas-tenis-nivel-3',
   eap: 'piscina-acceso-accesible-nivel-3',
   tem: 'piscina-temperada-nivel-3',
+  far: 'restaurant-faro-nivel-3',
+  ext: 'piscina-tobogan-nivel-3',
+  jac: 'jacuzzi-nivel-3',
+  mir: 'mirador-nivel-3',
+  asc3: 'ascensor-habitaciones-nivel-3',
 };
 
 const NOMBRES_PASO: Partial<Record<PuntoPlano, string>> = {
@@ -48,7 +63,45 @@ const NOMBRES_PASO: Partial<Record<PuntoPlano, string>> = {
   k0: 'Pasillo de canchas',
   k1: 'Pasillo de canchas',
   k2: 'Acceso a Cancha 1',
+  j3: 'Escalera de la piscina',
+  j4: 'Borde norte de la piscina',
+  j5: 'Sendero al jacuzzi',
+  j6: 'Escalera del mirador',
 };
+
+/**
+ * Tramos del plano para llegar al Faro, la piscina con tobogán, el jacuzzi, los baños y el mirador
+ * por pasillos reales, en vez de líneas rectas de referencia sin distancia.
+ * [desde, hasta, tipo]; las escaleras quedan marcadas como no accesibles.
+ */
+const TRAMOS_GENERALES: readonly (readonly [PuntoPlano, PuntoPlano, 'pasillo' | 'escalera'])[] = [
+  ['j2', 'far', 'pasillo'],
+  ['j2', 'j3', 'escalera'],
+  ['j3', 'ext', 'escalera'],
+  ['ext', 'j4', 'pasillo'],
+  ['j4', 'j5', 'pasillo'],
+  ['j5', 'jac', 'pasillo'],
+  ['far', 'j6', 'escalera'],
+  ['ext', 'j6', 'escalera'],
+  ['j6', 'mir', 'escalera'],
+  ['fa', 'asc3', 'pasillo'],
+  ['asc3', 'mir', 'pasillo'],
+];
+
+/** Puntos de la app que están en el mismo lugar que un paso del plano. */
+const ENLACES_MISMO_LUGAR: readonly (readonly [string, PuntoPlano])[] = [
+  ['banos-camarines-nivel-3', 'ban'],
+  ['acceso-faro-nivel-3', 'fa'],
+];
+
+/** Referencias rectas (sin distancia) que quedan reemplazadas por los tramos del plano. */
+const REFERENCIAS_REEMPLAZADAS = new Set([
+  'acceso-faro-nivel-3|piscina-tobogan-nivel-3',
+  'jacuzzi-nivel-3|piscina-tobogan-nivel-3',
+  'acceso-faro-nivel-3|banos-camarines-nivel-3',
+  'acceso-faro-nivel-3|mirador-nivel-3',
+  'ascensor-habitaciones-nivel-3|mirador-nivel-3',
+]);
 
 const CAMINOS: readonly (readonly PuntoPlano[])[] = [
   ['asc', 'asc1', 'j1', 'ban', 'j2', 'vf', 'fa', 'pp', 'eap'],
@@ -107,11 +160,43 @@ export function incorporarRutasAccesiblesNivel3(mapa: MapaNavegacion): MapaNaveg
     }
   }
 
+  // Tramos generales del plano (Faro, tobogán, jacuzzi, baños y mirador).
+  for (const [a, b, tipo] of TRAMOS_GENERALES) {
+    const extremos = [a, b].map(punto => {
+      const id = idPlano(punto);
+      const existente = nodos.get(id);
+      if (PUNTOS_EXISTENTES[punto]) return existente && existente.nivel === 3 && !existente.restringido ? id : null;
+      if (!existente) {
+        const [x, y] = COORDENADAS[punto];
+        nodos.set(id, { id, nombre: NOMBRES_PASO[punto] ?? punto, x, y, tipo: 'pasillo', nivel: 3, accesible: tipo !== 'escalera' });
+      }
+      return id;
+    });
+    if (!extremos[0] || !extremos[1] || !nodos.has(extremos[0]) || !nodos.has(extremos[1])) continue;
+    const [ax, ay] = COORDENADAS[a];
+    const [bx, by] = COORDENADAS[b];
+    trazos.set(CLAVE(extremos[0], extremos[1]), {
+      origen: extremos[0], destino: extremos[1],
+      distancia: Math.round(Math.hypot(bx - ax, by - ay) * ESCALA * 1000) / 1000,
+      tipo, accesible: tipo !== 'escalera', habilitada: true, estimada: true
+    });
+  }
+  for (const [lugar, punto] of ENLACES_MISMO_LUGAR) {
+    const nodo = nodos.get(lugar);
+    const paso = idPlano(punto);
+    if (!nodo || nodo.nivel !== 3 || nodo.restringido || !nodos.has(paso)) continue;
+    trazos.set(CLAVE(lugar, paso), {
+      origen: paso, destino: lugar, distancia: 1, tipo: 'pasillo', accesible: true, habilitada: true, estimada: true
+    });
+  }
+
   // La Cancha 1 es alcanzable por el trazado accesible; su atajo original sigue excluido de ese modo.
   const tenis = nodos.get(idPlano('ten1'));
   if (tenis && accesosIntegrados.has(tenis.id)) nodos.set(tenis.id, { ...tenis, accesible: true });
 
-  const conexiones = mapa.conexiones.map(cx => {
+  const conexiones = mapa.conexiones.filter(cx =>
+    !(REFERENCIAS_REEMPLAZADAS.has(CLAVE(cx.origen, cx.destino)) && (cx.distancia === null || cx.distancia === undefined))
+  ).map(cx => {
     trazos.delete(CLAVE(cx.origen, cx.destino));
     const destino = cx.origen === ascensor ? cx.destino : cx.destino === ascensor ? cx.origen : '';
     return accesosIntegrados.has(destino) ? { ...cx, accesible: false } : cx;
